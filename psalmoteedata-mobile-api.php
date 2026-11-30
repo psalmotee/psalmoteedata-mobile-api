@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PsalmoteeData Mobile API
  * Description: Secure mobile authentication endpoints for the PsalmoteeData app.
- * Version: 0.10.0
+ * Version: 0.11.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Psalmotee-Tech
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
 
 final class PsalmoteeData_Mobile_API {
 
-    const VERSION = '0.10.0';
+    const VERSION = '0.11.0';
     const REST_NAMESPACE = 'psalmoteedata-mobile/v1';
 
     // Maximum lifetime of an authentication token.
@@ -112,6 +112,72 @@ final class PsalmoteeData_Mobile_API {
         ) {$charset_collate};";
 
         dbDelta($sql);
+    }
+
+    /**
+     * Generate a readable, stable transaction reference.
+     *
+     * The timestamp and suffix are derived from the existing request ID.
+     * Reusing the same request ID therefore produces the same reference.
+     *
+     * @param string $service    Service prefix (AIR or DATA).
+     * @param string $request_id Existing mobile app request ID.
+     *
+     * @return string|false
+     */
+    private function generate_transaction_reference(
+        $service,
+        $request_id
+    ) {
+        // Validate the service prefix.
+        $service = strtoupper(trim($service));
+
+        if (!in_array($service, array('AIR', 'DATA'), true)) {
+            return false;
+        }
+
+        // Validate the existing request ID format.
+        if (!preg_match('/^([A-Z0-9]{8,})$/', $request_id)) {
+            return false;
+        }
+
+        // Separate the Base36 timestamp from the three-character suffix.
+        $timestamp_part = substr($request_id, 0, -3);
+        $suffix_part = substr($request_id, -3);
+
+        // Convert the Base36 timestamp into Unix milliseconds.
+        $timestamp_ms = (float) base_convert(
+            $timestamp_part,
+            36,
+            10
+        );
+
+        if ($timestamp_ms <= 0) {
+            return false;
+        }
+
+        // Convert milliseconds to Unix seconds.
+        $timestamp = (int) floor($timestamp_ms / 1000);
+
+        // Format using the configured WordPress timezone.
+        $date = wp_date(
+            'Ymd-His',
+            $timestamp,
+            wp_timezone()
+        );
+
+        // Convert the existing three-character suffix into three letters.
+        $hash = hash('sha256', $request_id);
+
+        $suffix = '';
+
+        for ($i = 0; $i < 3; $i++) {
+            $suffix .= chr(
+                65 + (hexdec(substr($hash, $i * 2, 2)) % 26)
+            );
+        }
+
+        return $service . '-' . $date . '-' . $suffix;
     }
 
     /**
@@ -2804,8 +2870,18 @@ final class PsalmoteeData_Mobile_API {
             ), 403);
         }
 
-        // Generate a stable reference for this purchase request.
-        $reference = 'PTD-AIR-' . $wp_user_id . '-' . $request_id;
+        // Generate a stable Airtime transaction reference.
+        $reference = $this->generate_transaction_reference(
+            'AIR',
+            $request_id
+        );
+
+        if (!$reference) {
+            return $this->response(array(
+                'success' => false,
+                'message' => 'Unable to generate the transaction reference.',
+            ), 400);
+        }
 
         // Define the VTU Press transactions table.
         $transactions_table = $wpdb->prefix . 'vtupress_transactions';
@@ -4010,8 +4086,18 @@ final class PsalmoteeData_Mobile_API {
             ), 403);
         }
 
-        // Generate a stable transaction reference.
-        $reference = 'PTD-DATA-' . $wp_user_id . '-' . $request_id;
+        // Generate a stable Data transaction reference.
+        $reference = $this->generate_transaction_reference(
+            'DATA',
+            $request_id
+        );
+
+        if (!$reference) {
+            return $this->response(array(
+                'success' => false,
+                'message' => 'Unable to generate the transaction reference.',
+            ), 400);
+        }
 
         // Define the VTU Press transactions table.
         $transactions_table = $wpdb->prefix . 'vtupress_transactions';
