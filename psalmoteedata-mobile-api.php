@@ -1489,6 +1489,7 @@ final class PsalmoteeData_Mobile_API {
                     description,
                     set_country,
                     created_at,
+                    response_message,
                     details
                 FROM {$transactions_table}
                 WHERE user_id = %d
@@ -1542,6 +1543,44 @@ final class PsalmoteeData_Mobile_API {
                 if (is_array($decoded_details)) {
                     $details = $decoded_details;
                 }
+            }
+
+            // Extract the provider response message.
+            $provider_response = null;
+
+            if (!empty($transaction['response_message'])) {
+
+                $response_data = json_decode(
+                    $transaction['response_message'],
+                    true
+                );
+
+                if (is_array($response_data)) {
+
+                    $provider_response = $get_detail_value(
+                        $response_data,
+                        array('response')
+                    );
+
+                    // Fallback to the general transaction message.
+                    if ($provider_response === '') {
+                        $provider_response = $get_detail_value(
+                            $response_data,
+                            array('message')
+                        );
+                    }
+
+                } else {
+                    // Support older records where response_message is plain text.
+                    $provider_response = trim(
+                        (string) $transaction['response_message']
+                    );
+                }
+            }
+
+            // Use null when no meaningful response exists.
+            if ($provider_response === '') {
+                $provider_response = null;
             }
 
             $service = strtolower(
@@ -1621,6 +1660,11 @@ final class PsalmoteeData_Mobile_API {
                 (string) ($transaction['via'] ?? '')
             );
 
+            // Retrieve the provider response message.
+            $message = !empty($transaction['response_message'])
+                ? trim((string) $transaction['response_message'])
+                : null;
+
             // Balance columns are TEXT in the VTU Press database.
             $balance_before = is_numeric($transaction['balance_before'])
                 ? round((float) $transaction['balance_before'], 2)
@@ -1651,6 +1695,7 @@ final class PsalmoteeData_Mobile_API {
                 'amount' => $amount,
                 'status' => $status,
                 'via' => $via,
+                'message' => $provider_response,
                 'reference' => $reference,
 
                 // Additional receipt information.
@@ -3430,6 +3475,57 @@ final class PsalmoteeData_Mobile_API {
             ), 503);
         }
 
+        global $wpdb;
+
+        $plans_table = $wpdb->prefix . 'vtupress_servicePlans';
+
+        // Retrieve duration information directly from VTU Press database.
+        $database_plans = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT
+                plan_id,
+                plan_name,
+                prefix,
+                surfix,
+                duration_figure,
+                duration_time,
+                network,
+                service_type
+            FROM {$plans_table}
+            WHERE service_name = %s
+            AND service_type = %s
+            AND LOWER(network) = %s",
+            'data',
+            $type,
+            $network
+        ),
+        ARRAY_A
+    );
+
+        // Index database plans using the same ID format VTU Press uses.
+        $plan_metadata = array();
+
+        foreach ((array) $database_plans as $database_plan) {
+
+            $database_id = strtolower(
+                "{$database_plan['network']}_{$database_plan['service_type']}_{$database_plan['prefix']}_{$database_plan['surfix']}_{$database_plan['duration_figure']}_{$database_plan['duration_time']}"
+            );
+
+            $metadata_key = $database_id . '|' . (string) $database_plan['plan_id'];
+
+            $size = trim(
+                (string) $database_plan['prefix'] . ' ' .
+                (string) $database_plan['surfix']
+            );
+
+            $plan_metadata[$metadata_key] = array(
+                'plan_name' => trim((string) $database_plan['plan_name']),
+                'size' => preg_replace('/\s+/', ' ', $size),
+                'duration_figure' => (int) $database_plan['duration_figure'],
+                'duration_time' => trim((string) $database_plan['duration_time']),
+            );
+        }
+
         $plans = array();
 
         foreach ($service->plans as $plan) {
@@ -3443,6 +3539,7 @@ final class PsalmoteeData_Mobile_API {
             }
 
             $plan_id = (string) ($plan['id'] ?? '');
+            $provider_plan_id = (string) ($plan['plan_id'] ?? '');
             $plan_name = (string) ($plan['name'] ?? '');
             $price = (float) ($plan['price'] ?? 0);
 
@@ -3450,14 +3547,46 @@ final class PsalmoteeData_Mobile_API {
                 continue;
             }
 
+            $metadata_key = $plan_id . '|' . $provider_plan_id;
+            $original_plan_name = $plan_metadata[$metadata_key]['plan_name'] ?? '';
+            $size = $plan_metadata[$metadata_key]['size'] ?? '';
+
+            $duration_figure = $plan_metadata[$metadata_key]['duration_figure'] ?? 0;
+            $duration_time = $plan_metadata[$metadata_key]['duration_time'] ?? '';
+
+           $validity = '';
+
+            if ($duration_figure > 0 && $duration_time !== '') {
+                $duration_unit = strtolower($duration_time);
+
+                if ($duration_figure === 1) {
+                    // Convert plural units to singular.
+                    if (substr($duration_unit, -1) === 's') {
+                        $duration_unit = substr($duration_unit, 0, -1);
+                    }
+                } else {
+                    // Ensure plural units for values greater than one.
+                    if (substr($duration_unit, -1) !== 's') {
+                        $duration_unit .= 's';
+                    }
+                }
+
+                $validity = $duration_figure . ' ' . $duration_unit;
+            }
+
             $plans[] = array(
-                'id' => $plan_id,
-                'name' => $plan_name,
-                'network' => $network,
-                'service_type' => $type,
-                'price' => round($price, 2),
-            );
-        }
+            'id' => $plan_id,
+            'name' => $plan_name,
+            'plan_name' => $original_plan_name !== ''
+                ? $original_plan_name
+                : $plan_name,
+            'size' => $size,
+            'network' => $network,
+            'service_type' => $type,
+            'price' => round($price, 2),
+            'validity' => $validity,
+        );
+                }
 
         return $this->response(array(
             'success' => true,
