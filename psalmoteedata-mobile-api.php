@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PsalmoteeData Mobile API
  * Description: Secure mobile authentication endpoints for the PsalmoteeData app.
- * Version: 0.11.0
+ * Version: 0.12.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Psalmotee-Tech
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
 
 final class PsalmoteeData_Mobile_API {
 
-    const VERSION = '0.11.0';
+    const VERSION = '0.12.0';
     const REST_NAMESPACE = 'psalmoteedata-mobile/v1';
 
     // Maximum lifetime of an authentication token.
@@ -206,6 +206,12 @@ final class PsalmoteeData_Mobile_API {
             'permission_callback' => '__return_true',
         ));
 
+        // Public support contact configuration.
+        register_rest_route(self::REST_NAMESPACE, '/support', array(
+            'methods' => WP_REST_Server::READABLE,
+            'callback' => array($this, 'get_support_config'),
+            'permission_callback' => '__return_true',
+        ));
 
         // Account activation.
         register_rest_route(self::REST_NAMESPACE, '/activate', array(
@@ -396,6 +402,64 @@ final class PsalmoteeData_Mobile_API {
             'registration' => array(
                 'request_bvn_nin' => $request_bvn_nin,
                 'request_bvn_nin_required' => $request_bvn_nin_required,
+            ),
+        ));
+    }
+
+    /**
+    * Get public support contact configuration.
+    *
+    * Retrieves support contact details directly from
+    * the VTU Press general settings table.
+    *
+    * No authentication is required.
+    */
+    public function get_support_config(WP_REST_Request $request)
+    {
+        global $wpdb;
+
+        $settings_table = $wpdb->prefix . 'vtupress_general_settings';
+
+        // Retrieve only the approved public support settings.
+        $settings = $wpdb->get_row(
+            "SELECT
+                admin_phone,
+                admin_whatsapp,
+                whatsapp_group_link
+            FROM {$settings_table}
+            LIMIT 1",
+            ARRAY_A
+        );
+
+        if ($settings === null) {
+            return $this->response(array(
+                'success' => false,
+                'message' => 'Unable to retrieve support information.',
+            ), 500);
+        }
+
+        // Normalize empty database values.
+        $phone = !empty($settings['admin_phone'])
+            ? trim((string) $settings['admin_phone'])
+            : null;
+
+        $whatsapp = !empty($settings['admin_whatsapp'])
+            ? trim((string) $settings['admin_whatsapp'])
+            : null;
+
+        $community = !empty($settings['whatsapp_group_link'])
+            ? trim((string) $settings['whatsapp_group_link'])
+            : null;
+
+        return $this->response(array(
+            'success' => true,
+            'support' => array(
+                'phone' => $phone,
+                'whatsapp' => $whatsapp,
+                'whatsapp_community' => $community,
+                'email' => 'Psalmoteetelecoms@gmail.com',
+                'website' => 'https://psalmoteedata.com.ng',
+                'response_time' => 'We aim to respond as soon as possible. For urgent matters, please use WhatsApp.',
             ),
         ));
     }
