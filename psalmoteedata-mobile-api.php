@@ -2,11 +2,7 @@
 /**
  * Plugin Name: PsalmoteeData Mobile API
  * Description: Secure mobile authentication endpoints for the PsalmoteeData app.
-<<<<<<< HEAD
  * Version: 0.13.0
-=======
- * Version: 0.12.0
->>>>>>> 318485fa35cac5ebca95a2568545fe3ec8502667
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Psalmotee-Tech
@@ -19,11 +15,7 @@ if (!defined('ABSPATH')) {
 
 final class PsalmoteeData_Mobile_API {
 
-<<<<<<< HEAD
     const VERSION = '0.13.0';
-=======
-    const VERSION = '0.12.0';
->>>>>>> 318485fa35cac5ebca95a2568545fe3ec8502667
     const REST_NAMESPACE = 'psalmoteedata-mobile/v1';
 
     // Maximum lifetime of an authentication token.
@@ -403,7 +395,6 @@ final class PsalmoteeData_Mobile_API {
             'callback' => array($this, 'get_support_config'),
             'permission_callback' => '__return_true',
         ));
-<<<<<<< HEAD
 
         // Get published FAQs.
         register_rest_route(self::REST_NAMESPACE, '/faqs', array(
@@ -411,8 +402,6 @@ final class PsalmoteeData_Mobile_API {
             'callback' => array($this, 'get_faqs'),
             'permission_callback' => '__return_true',
         ));
-=======
->>>>>>> 318485fa35cac5ebca95a2568545fe3ec8502667
 
         // Account activation.
         register_rest_route(self::REST_NAMESPACE, '/activate', array(
