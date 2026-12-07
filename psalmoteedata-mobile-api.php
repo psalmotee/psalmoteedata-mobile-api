@@ -709,7 +709,11 @@ final class PsalmoteeData_Mobile_API {
 
             $faqs[] = array(
                 'id'          => (int) $faq->ID,
-                'question'   => get_the_title($faq),
+                'question' => html_entity_decode(
+                    wp_strip_all_tags(get_the_title($faq)),
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                ),
                 'answer'     => $answer,
                 'categories' => $categories,
                 'display_order' => (int) get_post_meta(
