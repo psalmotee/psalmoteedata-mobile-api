@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PsalmoteeData Mobile API
  * Description: Secure mobile authentication endpoints for the PsalmoteeData app.
- * Version: 0.13.0
+ * Version: 0.14.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Psalmotee-Tech
@@ -16,6 +16,7 @@ if (!defined('ABSPATH')) {
 final class PsalmoteeData_Mobile_API {
 
     const VERSION = '0.13.0';
+    const NOTIFICATIONS_SCHEMA_VERSION = '1.0.0';
     const REST_NAMESPACE = 'psalmoteedata-mobile/v1';
 
     // Maximum lifetime of an authentication token.
@@ -103,7 +104,21 @@ final class PsalmoteeData_Mobile_API {
             'save_post_ptd_faq',
             array($this, 'save_faq_display_order')
         );
+
+        // Create or update the notifications table when the schema changes.
+        add_action(
+            'init',
+            array($this, 'maybe_upgrade_notifications_schema'),
+            1
+        );
     }
+
+    add_action(
+        'psalmoteedata_create_notification',
+        array($this, 'create_notification'),
+        10,
+        8
+    );
 
     /**
      * Create the authentication token database table.
@@ -131,6 +146,150 @@ final class PsalmoteeData_Mobile_API {
         ) {$charset_collate};";
 
         dbDelta($sql);
+    }
+
+    /**
+     * Create or update the notifications database table.
+     */
+    public function maybe_upgrade_notifications_schema() {
+
+        $installed_version = get_option(
+            'psalmoteedata_notifications_schema_version'
+        );
+
+        if (
+            $installed_version === self::NOTIFICATIONS_SCHEMA_VERSION
+        ) {
+            return;
+        }
+
+        global $wpdb;
+
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+        $table_name = $wpdb->prefix . 'psalmoteedata_notifications';
+
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE {$table_name} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            type varchar(30) NOT NULL,
+            event varchar(80) NOT NULL,
+            title varchar(191) NOT NULL,
+            message text NOT NULL,
+            reference varchar(191) DEFAULT NULL,
+            related_id bigint(20) unsigned DEFAULT NULL,
+            event_key varchar(191) NOT NULL,
+            is_read tinyint(1) NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY event_key (event_key),
+            KEY user_id (user_id),
+            KEY user_read (user_id, is_read),
+            KEY user_created (user_id, created_at)
+        ) {$charset_collate};";
+
+        dbDelta($sql);
+
+        // Save the schema version only if the table exists.
+        $table_exists = $wpdb->get_var(
+            $wpdb->prepare(
+                'SHOW TABLES LIKE %s',
+                $table_name
+            )
+        );
+
+        if ($table_exists === $table_name) {
+            update_option(
+                'psalmoteedata_notifications_schema_version',
+                self::NOTIFICATIONS_SCHEMA_VERSION
+            );
+        }
+    }
+
+    /**
+     * Create a notification for a VTU Press user.
+     *
+     * @return int|false Notification ID or false on failure.
+     */
+    public function create_notification(
+        $user_id,
+        $type,
+        $event,
+        $title,
+        $message,
+        $event_key,
+        $reference = null,
+        $related_id = null
+    ) {
+        global $wpdb;
+
+        $user_id = absint($user_id);
+
+        $allowed_types = array(
+            'wallet',
+            'transaction',
+            'account',
+            'general',
+        );
+
+        $type = sanitize_key($type);
+        $event = sanitize_key($event);
+        $title = sanitize_text_field($title);
+        $message = sanitize_textarea_field($message);
+        $event_key = sanitize_text_field($event_key);
+
+        if (
+            !$user_id ||
+            !in_array($type, $allowed_types, true) ||
+            empty($event) ||
+            empty($title) ||
+            empty($message) ||
+            empty($event_key)
+        ) {
+            return false;
+        }
+
+        $table_name = $wpdb->prefix . 'psalmoteedata_notifications';
+
+        $inserted = $wpdb->insert(
+            $table_name,
+            array(
+                'user_id' => $user_id,
+                'type' => $type,
+                'event' => $event,
+                'title' => $title,
+                'message' => $message,
+                'reference' => $reference
+                    ? sanitize_text_field($reference)
+                    : null,
+                'related_id' => $related_id
+                    ? absint($related_id)
+                    : null,
+                'event_key' => $event_key,
+                'is_read' => 0,
+                'created_at' => current_time('mysql'),
+            ),
+            array(
+                '%d',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%d',
+                '%s',
+                '%d',
+                '%s',
+            )
+        );
+
+        if ($inserted === false) {
+            return false;
+        }
+
+        return (int) $wpdb->insert_id;
     }
 
     /**
