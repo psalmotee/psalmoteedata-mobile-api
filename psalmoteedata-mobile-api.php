@@ -112,11 +112,38 @@ final class PsalmoteeData_Mobile_API {
             1
         );
 
+        // Create a notification for a VTU Press user.
         add_action(
             'psalmoteedata_create_notification',
             array($this, 'create_notification'),
             10,
             8
+        );
+
+        // Initialize notification monitoring.
+        add_action(
+            'init',
+            array($this, 'initialize_notification_monitoring'),
+            20
+        );
+
+        // Register the wallet notification monitoring schedule.
+        add_filter(
+            'cron_schedules',
+            array($this, 'register_notification_cron_interval')
+        );
+
+        // Schedule wallet notification monitoring.
+        add_action(
+            'init',
+            array($this, 'schedule_wallet_notification_monitoring'),
+            30
+        );
+
+        // Process new wallet records.
+        add_action(
+            'psalmoteedata_process_wallet_notifications',
+            array($this, 'process_wallet_notifications')
         );
     }
 
@@ -286,10 +313,301 @@ final class PsalmoteeData_Mobile_API {
         );
 
         if ($inserted === false) {
+
+            // Check whether this event was already processed.
+            $existing_id = $wpdb->get_var(
+                $wpdb->prepare(
+                    "SELECT id
+                    FROM {$table_name}
+                    WHERE event_key = %s
+                    LIMIT 1",
+                    $event_key
+                )
+            );
+
+            // Existing notification means this event was already processed.
+            if ($existing_id) {
+                return (int) $existing_id;
+            }
+
+            // No existing notification means a genuine insertion failure.
             return false;
         }
 
         return (int) $wpdb->insert_id;
+    }
+
+    /**
+     * Initialize notification monitoring.
+     *
+     * Capture the current wallet record ID so historical
+     * wallet activities are not imported as new notifications.
+     */
+    public function initialize_notification_monitoring() {
+
+        global $wpdb;
+
+        $baseline_option = 'psalmoteedata_wallet_notification_last_id';
+
+        // Do not reset an existing monitoring cursor.
+        if (get_option($baseline_option, false) !== false) {
+            return;
+        }
+
+        $wallet_table = $wpdb->prefix . 'vtupress_wallet';
+
+        // Confirm that the VTU Press wallet table exists.
+        $table_exists = $wpdb->get_var(
+            $wpdb->prepare(
+                'SHOW TABLES LIKE %s',
+                $wallet_table
+            )
+        );
+
+        if ($table_exists !== $wallet_table) {
+            return;
+        }
+
+        // Get the latest existing wallet record.
+        $last_id = (int) $wpdb->get_var(
+            "SELECT MAX(id) FROM {$wallet_table}"
+        );
+
+        // Save the initial monitoring cursor.
+        update_option(
+            $baseline_option,
+            $last_id,
+            false
+        );
+    }
+
+    /**
+     * Register a five-minute notification monitoring interval.
+     */
+    public function register_notification_cron_interval($schedules) {
+
+        $schedules['psalmoteedata_five_minutes'] = array(
+            'interval' => 300,
+            'display'  => 'Every Five Minutes',
+        );
+
+        return $schedules;
+    }
+
+    /**
+     * Schedule wallet notification monitoring.
+     */
+    public function schedule_wallet_notification_monitoring() {
+
+        if (!wp_next_scheduled('psalmoteedata_process_wallet_notifications')) {
+
+            wp_schedule_event(
+                time() + 60,
+                'psalmoteedata_five_minutes',
+                'psalmoteedata_process_wallet_notifications'
+            );
+        }
+    }
+
+    /**
+     * Process new VTU Press wallet records and create customer notifications.
+     */
+    public function process_wallet_notifications() {
+
+        global $wpdb;
+
+        $cursor_option = 'psalmoteedata_wallet_notification_last_id';
+
+        $last_id = get_option($cursor_option, false);
+
+        if ($last_id === false) {
+            return;
+        }
+
+        $wallet_table = $wpdb->prefix . 'vtupress_wallet';
+
+        // Prevent overlapping processing runs.
+        if (get_transient('psalmoteedata_wallet_notification_lock')) {
+            return;
+        }
+
+        set_transient(
+            'psalmoteedata_wallet_notification_lock',
+            1,
+            120
+        );
+
+        try {
+
+            $records = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT
+                        id,
+                        user_id,
+                        fund_amount,
+                        name,
+                        status,
+                        the_time
+                    FROM {$wallet_table}
+                    WHERE id > %d
+                    ORDER BY id ASC
+                    LIMIT 100",
+                    absint($last_id)
+                ),
+                ARRAY_A
+            );
+
+            if (empty($records)) {
+                return;
+            }
+
+            foreach ($records as $record) {
+
+                $wallet_id = absint($record['id']);
+                $user_id = absint($record['user_id']);
+
+                $name = sanitize_text_field($record['name']);
+                $status = strtolower(trim($record['status']));
+
+                // Only successful wallet credits can generate notifications.
+                if (
+                    $status !== 'success' ||
+                    !$user_id ||
+                    strtolower(trim($record['name'])) === ''
+                ) {
+                    update_option($cursor_option, $wallet_id, false);
+                    continue;
+                }
+
+                $type = null;
+                $event = null;
+                $title = null;
+                $message = null;
+
+                $amount = number_format(
+                    (float) $record['fund_amount'],
+                    2
+                );
+
+                /*
+                * Gateway funding.
+                * Supports Paymentpoint and future gateways that follow
+                * the Wallet Funding via {gateway} naming convention.
+                */
+                if (
+                    stripos($name, 'Wallet Funding via ') === 0
+                ) {
+
+                    $gateway = trim(
+                        substr($name, strlen('Wallet Funding via '))
+                    );
+
+                    $type = 'wallet';
+                    $event = 'wallet_funding';
+                    $title = 'Wallet Funding Successful';
+
+                    $message = sprintf(
+                        'Your wallet has been credited with ₦%s via %s.',
+                        $amount,
+                        $gateway
+                    );
+
+                /*
+                * Guest funding.
+                */
+                } elseif (
+                    stripos($name, 'Guest Funding via ') === 0
+                ) {
+
+                    $gateway = trim(
+                        substr($name, strlen('Guest Funding via '))
+                    );
+
+                    $type = 'wallet';
+                    $event = 'guest_funding_received';
+                    $title = 'Wallet Funding Received';
+
+                    $message = sprintf(
+                        'Your wallet has received ₦%s through guest funding via %s.',
+                        $amount,
+                        $gateway
+                    );
+
+                /*
+                * Administrator credits.
+                */
+                } elseif (
+                    $name === 'Admin manual credit'
+                ) {
+
+                    $type = 'wallet';
+                    $event = 'admin_wallet_credit';
+                    $title = 'Wallet Credited';
+
+                    $message = sprintf(
+                        'An administrator has credited your wallet with ₦%s.',
+                        $amount
+                    );
+
+                } elseif (
+                    in_array(
+                        $name,
+                        array(
+                            'Admin balance set (credit)',
+                            'Admin balance adjustment (credit)',
+                        ),
+                        true
+                    )
+                ) {
+
+                    $type = 'wallet';
+                    $event = 'admin_balance_adjustment';
+                    $title = 'Wallet Balance Updated';
+
+                    $message = sprintf(
+                        'An administrator has increased your wallet balance by ₦%s.',
+                        $amount
+                    );
+                }
+
+                /*
+                * Ignore refunds, service debits, bonuses and
+                * unrecognised wallet activities.
+                */
+                if ($type !== null) {
+
+                    $event_key = 'wallet-record-' . $wallet_id;
+
+                    $notification_id = $this->create_notification(
+                        $user_id,
+                        $type,
+                        $event,
+                        $title,
+                        $message,
+                        $event_key,
+                        null,
+                        $wallet_id
+                    );
+
+                    // Stop processing if notification creation fails.
+                    // The cursor remains before this record so it can retry.
+                    if ($notification_id === false) {
+                        break;
+                    }
+                }
+
+                // Advance the cursor after successfully handling this record.
+                update_option(
+                    $cursor_option,
+                    $wallet_id,
+                    false
+                );
+            }
+
+        } finally {
+
+            delete_transient('psalmoteedata_wallet_notification_lock');
+        }
     }
 
     /**
