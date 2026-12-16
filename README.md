@@ -79,3 +79,8 @@ Header:
 ### Wallet trait (Stage 3)
 
 Wallet balance and wallet transaction history callbacks are located in `includes/traits/trait-wallet.php`. Their public method names and API behavior are unchanged.
+
+
+## Transaction trait
+
+The transaction history endpoint callback and transaction reference helper are located in `includes/traits/trait-transaction.php`. Existing route registration, response fields, query behavior, and transaction reference generation are preserved.
