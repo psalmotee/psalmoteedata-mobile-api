@@ -74,3 +74,8 @@ Header:
 - Do not send login credentials over HTTP. Use HTTPS only.
 - This is the first authentication milestone only. It does not yet expose wallet, transactions, KYC, API-key management, virtual accounts, or service-purchase endpoints.
 - Before production use, review hosting/WAF rate limits and test the endpoints on a staging site if one is available.
+
+
+### Wallet trait (Stage 3)
+
+Wallet balance and wallet transaction history callbacks are located in `includes/traits/trait-wallet.php`. Their public method names and API behavior are unchanged.
