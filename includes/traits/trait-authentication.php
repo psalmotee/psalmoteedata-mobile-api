@@ -3,7 +3,6 @@
  * Authentication and session methods for PsalmoteeData Mobile API.
  *
  * These methods are included in PsalmoteeData_Mobile_API through a trait.
- * Existing behaviour and endpoint contracts are intentionally unchanged.
  */
 trait PsalmoteeData_Mobile_API_Authentication {
 
@@ -748,6 +747,13 @@ trait PsalmoteeData_Mobile_API_Authentication {
 
         return true;
     }
+
+     /**
+     * Heartbeat endpoint.
+     *
+     * The permission callback authenticates the token
+     * and updates its last_used_at timestamp.
+     */
     public function heartbeat(WP_REST_Request $request) {
 
         return $this->response(array(
@@ -756,6 +762,7 @@ trait PsalmoteeData_Mobile_API_Authentication {
             'server_time' => gmdate('c'),
         ));
     }
+    
     /**
      * Logout endpoint.
      */

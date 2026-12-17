@@ -11,7 +11,14 @@ if (!defined('ABSPATH')) {
 }
 
 trait PsalmoteeData_Mobile_API_Data {
-public function get_data_catalog(WP_REST_Request $request)
+
+    /**
+    * Get available Data service types and networks.
+    *
+    * Reads the current Data configuration from VTU Press.
+    * Only returns enabled service types and networks.
+    */
+    public function get_data_catalog(WP_REST_Request $request)
     {
         $wp_user_id = get_current_user_id();
 
@@ -165,7 +172,12 @@ public function get_data_catalog(WP_REST_Request $request)
         ));
     }
 
-public function get_data_plans(WP_REST_Request $request)
+    /**
+    * Get Data plans for a selected network and service type.
+    *
+    * Plan information is retrieved directly from VTU Press.
+    */
+    public function get_data_plans(WP_REST_Request $request)
     {
         $wp_user_id = get_current_user_id();
 
@@ -437,7 +449,11 @@ public function get_data_plans(WP_REST_Request $request)
         ));
     }
 
-public function quote_data(WP_REST_Request $request)
+    /**
+    * Get a Data pricing quotation without debiting the wallet
+    * or contacting a Data provider.
+    */
+    public function quote_data(WP_REST_Request $request)
     {
         // Get the authenticated WordPress user.
         $wp_user_id = get_current_user_id();
@@ -708,7 +724,21 @@ public function quote_data(WP_REST_Request $request)
         ));
     }
 
-public function purchase_data(WP_REST_Request $request)
+    /**
+    * Purchase a Data plan through the VTU Press transaction engine.
+    *
+    * Accepts:
+    * - pin
+    * - network
+    * - type
+    * - phone_number
+    * - plan_id
+    * - request_id
+    *
+    * VTU Press handles pricing, wallet debit, provider execution,
+    * transaction logging, refunds and commissions.
+    */
+    public function purchase_data(WP_REST_Request $request)
     {
         global $wpdb;
 

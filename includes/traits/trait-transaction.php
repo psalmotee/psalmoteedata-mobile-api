@@ -423,6 +423,4 @@ trait PsalmoteeData_Mobile_API_Transaction {
             ),
         ));
     }
-
-
 }

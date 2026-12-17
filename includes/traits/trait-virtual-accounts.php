@@ -12,7 +12,13 @@ if (!defined('ABSPATH')) {
 
 trait PsalmoteeData_Mobile_API_Virtual_Accounts {
 
-public function get_virtual_accounts(WP_REST_Request $request)
+    /**
+     * Get the authenticated user's saved virtual accounts.
+     *
+     * WordPress user ID is resolved to the VTU Press internal
+     * user ID before querying vtupress_userAccounts.
+     */
+    public function get_virtual_accounts(WP_REST_Request $request)
     {
         global $wpdb;
 
@@ -139,8 +145,7 @@ public function get_virtual_accounts(WP_REST_Request $request)
      * The authenticated WordPress user ID is passed to each gateway.
      * Existing valid accounts are not regenerated.
      */
-
-public function generate_virtual_accounts(WP_REST_Request $request)
+    public function generate_virtual_accounts(WP_REST_Request $request)
     {
         global $wpdb;
 
@@ -500,10 +505,5 @@ public function generate_virtual_accounts(WP_REST_Request $request)
             'results' => $results,
             'accounts' => $formatted_accounts,
         ));
-    }
-
-    /**
-     * Convert a configured VTU Press bonus value into a monetary amount.
-     * Supports fixed amounts and percentage strings, matching VTU Press.
-     */
+    }    
 }

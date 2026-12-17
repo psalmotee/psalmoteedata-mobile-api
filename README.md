@@ -1,86 +1,102 @@
 # PsalmoteeData Mobile API
 
-Version: 0.1.0
+**Plugin version:** 0.15.8
+**Minimum WordPress version:** 6.0  
+**Minimum PHP version:** 7.4
 
-This is an initial mobile-authentication plugin for the PsalmoteeData React Native app.
+The PsalmoteeData Mobile API exposes authenticated and public REST endpoints for the PsalmoteeData mobile application. It integrates with the existing WordPress and VTU Press installation.
 
-## Included endpoints
+## API base URL
 
-Base URL:
-`https://YOUR-DOMAIN/wp-json/psalmoteedata-mobile/v1`
-
-- `POST /login` — authenticate an existing WordPress + VTU Press account and issue a random bearer token.
-- `GET /me` — return the authenticated WordPress user's basic profile.
-- `POST /logout` — revoke the current bearer token.
+```text
+https://YOUR-DOMAIN/wp-json/psalmoteedata-mobile/v1
+```
 
 ## Authentication
 
-Send the token in this header for protected routes:
+Protected endpoints require a bearer token:
 
-`Authorization: Bearer YOUR_ACCESS_TOKEN`
-
-Tokens are generated using PHP's cryptographically secure `random_bytes()`. Only a SHA-256 hash is stored in the database. Tokens expire after 30 days. Multiple devices can have separate tokens.
-
-The login endpoint mirrors the existing VTU Press login checks for:
-- a matching WordPress user,
-- a synchronized VTU Press user record,
-- optional VTU Press email verification.
-
-It does not change or replace the existing website login or registration flow.
-
-## Installation
-
-1. Back up the WordPress site and database.
-2. In WordPress Admin, open Plugins > Add New Plugin > Upload Plugin.
-3. Upload `psalmoteedata-mobile-api.zip` and activate it.
-4. If your host blocks ZIP uploads, extract it and upload the `psalmoteedata-mobile-api` folder into `wp-content/plugins/`, then activate it in WordPress Admin.
-5. Confirm the site uses HTTPS.
-
-## Initial endpoint tests
-
-Login:
-
-`POST https://YOUR-DOMAIN/wp-json/psalmoteedata-mobile/v1/login`
-
-JSON body:
-
-```json
-{
-  "username": "YOUR_TEST_USERNAME_OR_EMAIL",
-  "password": "YOUR_TEST_PASSWORD"
-}
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
 ```
 
-Profile:
+Tokens are generated using PHP's cryptographically secure `random_bytes()` function. Only a SHA-256 hash is stored in the database. Tokens have a maximum lifetime of 30 days, with an inactivity timeout of five minutes. A user can maintain separate sessions on multiple devices.
 
-`GET https://YOUR-DOMAIN/wp-json/psalmoteedata-mobile/v1/me`
+The login flow checks the WordPress user and corresponding VTU Press account, including the configured email-verification requirement. Password changes and password resets revoke existing sessions through WordPress hooks.
 
-Header:
+## Endpoint reference
 
-`Authorization: Bearer TOKEN_RETURNED_BY_LOGIN`
+### Public endpoints
 
-Logout:
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/register` | Register an account |
+| GET | `/countries` | Retrieve enabled registration countries |
+| GET | `/registration-config` | Retrieve registration configuration |
+| POST | `/activate` | Activate an account |
+| POST | `/resend-activation` | Resend an account activation email |
+| POST | `/login` | Authenticate and issue an access token |
+| GET | `/support` | Retrieve support contact configuration |
+| GET | `/faqs` | Retrieve published FAQs |
 
-`POST https://YOUR-DOMAIN/wp-json/psalmoteedata-mobile/v1/logout`
+### Authenticated endpoints
 
-Header:
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/me` | Retrieve the current user's profile |
+| GET | `/wallet` | Retrieve wallet balance |
+| GET | `/wallet/history` | Retrieve wallet transaction history |
+| GET | `/transactions` | Retrieve service transaction history |
+| GET | `/virtual-accounts` | Retrieve the user's virtual accounts |
+| POST | `/virtual-accounts/generate` | Generate virtual accounts |
+| POST | `/airtime/quote` | Calculate an airtime quotation |
+| POST | `/airtime/purchase` | Purchase airtime |
+| GET | `/data/catalog` | Retrieve available data networks and service types |
+| GET | `/data/plans` | Retrieve data plans |
+| POST | `/data/quote` | Calculate a data quotation |
+| POST | `/data/purchase` | Purchase a data plan |
+| GET | `/notifications` | Retrieve user notifications |
+| GET | `/notifications/unread-count` | Retrieve the unread notification count |
+| POST | `/notifications/{id}/read` | Mark one notification as read |
+| POST | `/notifications/read-all` | Mark all notifications as read |
+| POST | `/heartbeat` | Refresh authenticated session activity |
+| POST | `/logout` | Revoke the current access token |
 
-`Authorization: Bearer TOKEN_RETURNED_BY_LOGIN`
+The `{id}` segment in `/notifications/{id}/read` is the numeric notification ID.
 
-## Important
+## Code structure
 
-- Test with your own account, not another customer's account.
-- Never commit passwords or returned access tokens to GitHub.
-- Do not send login credentials over HTTP. Use HTTPS only.
-- This is the first authentication milestone only. It does not yet expose wallet, transactions, KYC, API-key management, virtual accounts, or service-purchase endpoints.
-- Before production use, review hosting/WAF rate limits and test the endpoints on a staging site if one is available.
+The main plugin file is responsible for plugin initialization, WordPress hook registration, activation, REST route registration, and the standard REST response wrapper.
 
+Feature callbacks and related methods are organized into PHP Traits under `includes/traits/`. Traits are composed into the existing `PsalmoteeData_Mobile_API` class. This keeps the existing callback names and shared class context while separating feature code into focused files.
 
-### Wallet trait (Stage 3)
+| File | Responsibility |
+|---|---|
+| `trait-authentication.php` | Login, token/session handling, request authentication, heartbeat, logout, and password-change session revocation |
+| `trait-user.php` | Registration, account profile, activation, and registration configuration |
+| `trait-wallet.php` | Wallet balance and wallet history |
+| `trait-transaction.php` | Service transaction history and transaction reference generation |
+| `trait-virtual-accounts.php` | Virtual account retrieval and generation |
+| `trait-airtime.php` | Airtime, quotations, and purchases |
+| `trait-data.php` | Data catalog, plans, quotations, and purchases |
+| `trait-notifications.php` | Notification schema, creation, monitoring, scheduled processing, and notification endpoints |
+| `trait-support-faq.php` | Support configuration and FAQ post type, administration, ordering, and retrieval |
 
-Wallet balance and wallet transaction history callbacks are located in `includes/traits/trait-wallet.php`. Their public method names and API behavior are unchanged.
+## Installation and update
 
+1. Back up the WordPress files and database.
+2. Upload the plugin ZIP through **WordPress Admin → Plugins → Add New Plugin → Upload Plugin**, or extract the plugin folder into `wp-content/plugins/`.
+3. Activate the plugin, or replace the existing plugin files when updating.
+4. Confirm the site is served over HTTPS.
+5. Test the public and authenticated endpoints using a test account.
 
-## Transaction trait
+Do not delete the existing plugin or its database tables as part of a routine file update. The plugin uses WordPress activation and initialization hooks to manage its required tables and notification schema.
 
-The transaction history endpoint callback and transaction reference helper are located in `includes/traits/trait-transaction.php`. Existing route registration, response fields, query behavior, and transaction reference generation are preserved.
+## Operational notes
+
+- Use HTTPS for all requests containing credentials, PINs, or bearer tokens.
+- Do not commit passwords, PINs, API secrets, or access tokens to source control.
+- Test purchases with low-value transactions and a test account where possible.
+- Airtime and data purchases continue to use the existing VTU Press transaction engine for provider execution, wallet handling, transaction records, refunds, and commissions.
+- Notification monitoring uses WordPress scheduled events. Ensure the site's WordPress cron mechanism is functioning.
+- Test plugin updates on a staging site before applying them to a production site.

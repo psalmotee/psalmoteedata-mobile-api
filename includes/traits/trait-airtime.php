@@ -12,7 +12,11 @@ if (!defined('ABSPATH')) {
 
 trait PsalmoteeData_Mobile_API_Airtime {
 
-private function airtime_bonus_value_to_amount($value, $base_amount)
+    /**
+     * Convert a configured VTU Press bonus value into a monetary amount.
+     * Supports fixed amounts and percentage strings, matching VTU Press.
+     */
+    private function airtime_bonus_value_to_amount($value, $base_amount)
     {
         if (is_string($value) && strpos($value, '%') !== false) {
             $percentage = (float) str_replace('%', '', $value);
@@ -22,7 +26,14 @@ private function airtime_bonus_value_to_amount($value, $base_amount)
         return (float) $value;
     }
 
-private function get_airtime_bonus_breakdown(
+    /**
+     * Build an Airtime bonus breakdown using the same settings and
+     * eligibility rules used by VTU Press calculate_bonus().
+     *
+     * The authoritative total and payable values still come from
+     * calculate_pay_amount(); this method only separates the components.
+     */
+    private function get_airtime_bonus_breakdown(
         $service,
         array $main_settings,
         $network,
@@ -61,8 +72,8 @@ private function get_airtime_bonus_breakdown(
             $level_settings = $wpdb->get_row(
                 $wpdb->prepare(
                     "SELECT apply_provider_bonus, apply_service_bonus
-                     FROM {$level_table}
-                     WHERE name = %s AND set_country = %s",
+                    FROM {$level_table}
+                    WHERE name = %s AND set_country = %s",
                     strtolower($user_plan),
                     $current_country
                 )
@@ -124,11 +135,11 @@ private function get_airtime_bonus_breakdown(
             $tiered_bonus_value = $wpdb->get_var(
                 $wpdb->prepare(
                     "SELECT bonus_value FROM {$reward_table}
-                     WHERE level_name = %s
-                     AND service_id = %s
-                     AND service_type = %s
-                     AND set_country = %s
-                     AND bonus_type = 'tiered'",
+                    WHERE level_name = %s
+                    AND service_id = %s
+                    AND service_type = %s
+                    AND set_country = %s
+                    AND bonus_type = 'tiered'",
                     strtolower($user_plan),
                     $service_id,
                     $type,
@@ -143,11 +154,11 @@ private function get_airtime_bonus_breakdown(
                 $tiered_bonus_value = $wpdb->get_var(
                     $wpdb->prepare(
                         "SELECT bonus_value FROM {$reward_table}
-                         WHERE level_name = %s
-                         AND service_id = %s
-                         AND (service_type = 'all' OR service_type IS NULL)
-                         AND set_country = %s
-                         AND bonus_type = 'tiered'",
+                        WHERE level_name = %s
+                        AND service_id = %s
+                        AND (service_type = 'all' OR service_type IS NULL)
+                        AND set_country = %s
+                        AND bonus_type = 'tiered'",
                         strtolower($user_plan),
                         $service_id,
                         $current_country
@@ -196,7 +207,11 @@ private function get_airtime_bonus_breakdown(
         );
     }
 
-public function quote_airtime(WP_REST_Request $request)
+    /**
+     * Get an Airtime pricing quotation without debiting the wallet
+     * or contacting an Airtime provider.
+     */   
+    public function quote_airtime(WP_REST_Request $request)
     {
         $wp_user_id = get_current_user_id();
 
@@ -414,7 +429,23 @@ public function quote_airtime(WP_REST_Request $request)
         ));
     }
 
-public function purchase_airtime(WP_REST_Request $request)
+
+    /**
+    * Purchase Airtime through the existing VTU Press transaction engine.
+    *
+    * Accepts:
+    * - pin
+    * - network
+    * - type
+    * - phone_number
+    * - amount
+    * - request_id
+    * - ported_number (optional Boolean, defaults to false)
+    *
+    * VTU Press handles pricing, wallet debit, provider execution,
+    * transaction logging, refunds and commissions.
+    */
+    public function purchase_airtime(WP_REST_Request $request)
     {
         global $wpdb;
 

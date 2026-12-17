@@ -8,7 +8,7 @@
  */
 trait PsalmoteeData_Mobile_API_Notifications {
 
-/**
+    /**
      * Create or update the notifications database table.
      */
     public function maybe_upgrade_notifications_schema() {
@@ -68,7 +68,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         }
     }
 
-/**
+    /**
      * Create a notification for a VTU Press user.
      *
      * @return int|false Notification ID or false on failure.
@@ -170,7 +170,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         return (int) $wpdb->insert_id;
     }
 
-/**
+    /**
      * Initialize wallet and transaction notification monitoring.
      *
      * Capture existing record IDs so historical records are not
@@ -226,7 +226,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         }
     }
 
-/**
+    /**
      * Register a five-minute notification monitoring interval.
      */
     public function register_notification_cron_interval($schedules) {
@@ -239,7 +239,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         return $schedules;
     }
 
-/**
+    /**
      * Schedule wallet and transaction notification monitoring.
      */
     public function schedule_wallet_notification_monitoring() {
@@ -271,7 +271,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         }
     }
 
-/**
+    /**
      * Process new VTU Press wallet records and create customer notifications.
      */
     public function process_wallet_notifications() {
@@ -582,7 +582,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         }
     }
 
-/**
+    /**
      * Process VTU Press service transactions and create notifications.
      *
      * Supports airtime, data and education transactions.
@@ -912,7 +912,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         }
     }
 
-/**
+    /**
      * Get the authenticated user's notifications.
      *
      * Supports pagination and optional filtering by read status.
@@ -1043,7 +1043,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         ));
     }
 
-/**
+    /**
      * Get the authenticated user's unread notification count.
      */
     public function get_unread_notification_count(WP_REST_Request $request)
@@ -1085,7 +1085,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         ));
     }
 
-/**
+    /**
      * Mark one of the authenticated user's notifications as read.
      */
     public function mark_notification_as_read(WP_REST_Request $request)
@@ -1159,7 +1159,7 @@ trait PsalmoteeData_Mobile_API_Notifications {
         ));
     }
 
-/**
+    /**
      * Mark all notifications belonging to the authenticated user as read.
      */
     public function mark_all_notifications_as_read(WP_REST_Request $request)

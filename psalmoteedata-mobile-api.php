@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PsalmoteeData Mobile API
  * Description: Secure mobile authentication endpoints for the PsalmoteeData app.
- * Version: 0.15.7
+ * Version: 0.15.8
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Psalmotee-Tech
@@ -18,8 +18,10 @@ require_once __DIR__ . '/includes/traits/trait-user.php';
 require_once __DIR__ . '/includes/traits/trait-wallet.php';
 require_once __DIR__ . '/includes/traits/trait-transaction.php';
 require_once __DIR__ . '/includes/traits/trait-virtual-accounts.php';
-require_once __DIR__ . '/includes/traits/trait-airtime-data.php';
+require_once __DIR__ . '/includes/traits/trait-airtime.php';
+require_once __DIR__ . '/includes/traits/trait-data.php';
 require_once __DIR__ . '/includes/traits/trait-notifications.php';
+require_once __DIR__ . '/includes/traits/trait-support-faq.php';
 
 final class PsalmoteeData_Mobile_API {
 
@@ -28,10 +30,12 @@ final class PsalmoteeData_Mobile_API {
     use PsalmoteeData_Mobile_API_Wallet;
     use PsalmoteeData_Mobile_API_Transaction;
     use PsalmoteeData_Mobile_API_Virtual_Accounts;
-    use PsalmoteeData_Mobile_API_Airtime_Data;
+    use PsalmoteeData_Mobile_API_Airtime;
+    use PsalmoteeData_Mobile_API_Data;
     use PsalmoteeData_Mobile_API_Notifications;
+    use PsalmoteeData_Mobile_API_Support_FAQ;
 
-    const VERSION = '0.15.7';
+    const VERSION = '0.15.0';
     const NOTIFICATIONS_SCHEMA_VERSION = '1.0.0';
     const REST_NAMESPACE = 'psalmoteedata-mobile/v1';
 
@@ -162,12 +166,6 @@ final class PsalmoteeData_Mobile_API {
             array($this, 'process_wallet_notifications')
         );
 
-        // Process new wallet records.
-        add_action(
-            'psalmoteedata_process_wallet_notifications',
-            array($this, 'process_wallet_notifications')
-        );
-
         // Process VTU Press service transaction notifications.
         add_action(
             'psalmoteedata_process_transaction_notifications',
@@ -201,184 +199,6 @@ final class PsalmoteeData_Mobile_API {
         ) {$charset_collate};";
 
         dbDelta($sql);
-    }
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    /**
-    * Register FAQ post type and category taxonomy.
-    */
-    public function register_faq_content()
-    {
-        // FAQ post type labels.
-        $faq_labels = array(
-            'name'                  => 'FAQs',
-            'singular_name'         => 'FAQ',
-            'menu_name'             => 'FAQs',
-            'add_new'               => 'Add New FAQ',
-            'add_new_item'          => 'Add New FAQ',
-            'edit_item'             => 'Edit FAQ',
-            'new_item'              => 'New FAQ',
-            'view_item'             => 'View FAQ',
-            'search_items'          => 'Search FAQs',
-            'not_found'             => 'No FAQs found.',
-            'not_found_in_trash'    => 'No FAQs found in Trash.',
-        );
-
-        register_post_type('ptd_faq', array(
-            'labels'              => $faq_labels,
-            'public'              => false,
-            'show_ui'             => true,
-            'show_in_menu'        => true,
-            'show_in_rest'        => false,
-            'menu_icon'           => 'dashicons-editor-help',
-            'supports'            => array('title', 'editor'),
-            'has_archive'         => false,
-            'publicly_queryable'  => false,
-            'exclude_from_search' => true,
-            'rewrite'             => false,
-            'query_var'           => false,
-        ));
-
-        // FAQ category labels.
-        $category_labels = array(
-            'name'              => 'FAQ Categories',
-            'singular_name'     => 'FAQ Category',
-            'search_items'      => 'Search FAQ Categories',
-            'all_items'         => 'All FAQ Categories',
-            'parent_item'       => 'Parent FAQ Category',
-            'parent_item_colon' => 'Parent FAQ Category:',
-            'edit_item'         => 'Edit FAQ Category',
-            'update_item'       => 'Update FAQ Category',
-            'add_new_item'      => 'Add New FAQ Category',
-            'new_item_name'     => 'New FAQ Category Name',
-            'menu_name'         => 'Categories',
-        );
-
-        register_taxonomy(
-            'ptd_faq_category',
-            array('ptd_faq'),
-            array(
-                'labels'            => $category_labels,
-                'hierarchical'      => true,
-                'show_ui'           => true,
-                'show_admin_column' => true,
-                'show_in_rest'      => true,
-                'public'            => false,
-                'rewrite'           => false,
-            )
-        );
-    }
-
-    /**
-    * Add FAQ display order meta box.
-    */
-    public function add_faq_meta_box()
-    {
-        add_meta_box(
-            'ptd_faq_display_order',
-            'FAQ Display Order',
-            array($this, 'render_faq_meta_box'),
-            'ptd_faq',
-            'side',
-            'default'
-        );
-    }
-
-    /**
-    * Render FAQ display order field.
-    */
-    public function render_faq_meta_box($post)
-    {
-        $display_order = get_post_meta(
-            $post->ID,
-            '_ptd_faq_display_order',
-            true
-        );
-
-        wp_nonce_field(
-            'ptd_save_faq_display_order',
-            'ptd_faq_display_order_nonce'
-        );
-        ?>
-
-        <p>
-            <label for="ptd_faq_display_order">
-                Display Order
-            </label>
-        </p>
-
-        <input
-            type="number"
-            id="ptd_faq_display_order"
-            name="ptd_faq_display_order"
-            value="<?php echo esc_attr($display_order !== '' ? $display_order : 0); ?>"
-            min="0"
-            step="1"
-            style="width:100%;"
-        />
-
-        <p class="description">
-            Lower numbers appear first in the mobile app.
-        </p>
-
-        <?php
-    }
-
-    /**
-    * Save FAQ display order.
-    */
-    public function save_faq_display_order($post_id)
-    {
-        // Verify nonce.
-        if (
-            !isset($_POST['ptd_faq_display_order_nonce']) ||
-            !wp_verify_nonce(
-                sanitize_text_field(
-                    wp_unslash($_POST['ptd_faq_display_order_nonce'])
-                ),
-                'ptd_save_faq_display_order'
-            )
-        ) {
-            return;
-        }
-
-        // Prevent autosave updates.
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return;
-        }
-
-        // Check user permissions.
-        if (!current_user_can('edit_post', $post_id)) {
-            return;
-        }
-
-        // Check whether the field was submitted.
-        if (!isset($_POST['ptd_faq_display_order'])) {
-            return;
-        }
-
-        $display_order = absint(
-            wp_unslash($_POST['ptd_faq_display_order'])
-        );
-
-        update_post_meta(
-            $post_id,
-            '_ptd_faq_display_order',
-            $display_order
-        );
     }
 
     /**
@@ -567,137 +387,7 @@ final class PsalmoteeData_Mobile_API {
             'callback' => array($this, 'logout'),
             'permission_callback' => array($this, 'authenticate_request'),
         ));
-    }
-
-    /**
-     * Get countries enabled for account registration.
-     */
-    public function get_support_config(WP_REST_Request $request)
-    {
-        global $wpdb;
-
-        $settings_table = $wpdb->prefix . 'vtupress_general_settings';
-
-        // Retrieve only the approved public support settings.
-        $settings = $wpdb->get_row(
-            "SELECT
-                admin_phone,
-                admin_whatsapp,
-                whatsapp_group_link
-            FROM {$settings_table}
-            LIMIT 1",
-            ARRAY_A
-        );
-
-        if ($settings === null) {
-            return $this->response(array(
-                'success' => false,
-                'message' => 'Unable to retrieve support information.',
-            ), 500);
-        }
-
-        // Normalize empty database values.
-        $phone = !empty($settings['admin_phone'])
-            ? trim((string) $settings['admin_phone'])
-            : null;
-
-        $whatsapp = !empty($settings['admin_whatsapp'])
-            ? trim((string) $settings['admin_whatsapp'])
-            : null;
-
-        $community = !empty($settings['whatsapp_group_link'])
-            ? trim((string) $settings['whatsapp_group_link'])
-            : null;
-
-        return $this->response(array(
-            'success' => true,
-            'support' => array(
-                'phone' => $phone,
-                'whatsapp' => $whatsapp,
-                'whatsapp_community' => $community,
-                'email' => 'Psalmoteetelecoms@gmail.com',
-                'website' => 'https://psalmoteedata.com.ng',
-                'response_time' => 'We aim to respond as soon as possible. For urgent matters, please use WhatsApp.',
-            ),
-        ));
-    }
-
-    /**
-    * Get published FAQs for the mobile application.
-    *
-    * Returns published FAQs ordered by their configured display order.
-    * No authentication is required.
-    */
-    public function get_faqs(WP_REST_Request $request)
-    {
-        $faq_query = new WP_Query(array(
-            'post_type'      => 'ptd_faq',
-            'post_status'    => 'publish',
-            'posts_per_page' => -1,
-            'meta_key'       => '_ptd_faq_display_order',
-            'orderby'        => array(
-                'meta_value_num' => 'ASC',
-                'title'          => 'ASC',
-            ),
-            'no_found_rows'  => true,
-        ));
-
-        $faqs = array();
-
-        foreach ($faq_query->posts as $faq) {
-
-            // Retrieve FAQ categories.
-            $terms = get_the_terms(
-                $faq->ID,
-                'ptd_faq_category'
-            );
-
-            $categories = array();
-
-            if (!is_wp_error($terms) && !empty($terms)) {
-                foreach ($terms as $term) {
-                    $categories[] = array(
-                        'id'   => (int) $term->term_id,
-                        'name' => $term->name,
-                        'slug' => $term->slug,
-                    );
-                }
-            }
-
-            // Convert the answer into plain text for React Native.
-            $answer = wp_strip_all_tags(
-                strip_shortcodes($faq->post_content)
-            );
-
-            $answer = html_entity_decode(
-                trim($answer),
-                ENT_QUOTES | ENT_HTML5,
-                'UTF-8'
-            );
-
-            $faqs[] = array(
-                'id'          => (int) $faq->ID,
-                'question' => html_entity_decode(
-                    wp_strip_all_tags(get_the_title($faq)),
-                    ENT_QUOTES | ENT_HTML5,
-                    'UTF-8'
-                ),
-                'answer'     => $answer,
-                'categories' => $categories,
-                'display_order' => (int) get_post_meta(
-                    $faq->ID,
-                    '_ptd_faq_display_order',
-                    true
-                ),
-            );
-        }
-
-        return $this->response(array(
-            'success' => true,
-            'total'   => count($faqs),
-            'faqs'    => $faqs,
-        ));
-    }
+    }  
 
     /**
      * Standard API response.
@@ -715,108 +405,6 @@ final class PsalmoteeData_Mobile_API {
 
         return $response;
     }
-
-    
-
-
-    
-
-
-    
-
-
-    
-
-    /**
-     * Get the authenticated user's saved virtual accounts.
-     *
-     * Wonus value into a monetary amount.
-     * Supports fixed amounts and percentage strings, matching VTU Press.
-     */
-    
-
-    /**
-     * Build an Airtime bonus breakdown using the same settings and
-     * eligibility rules used by VTU Press calculate_bonus().
-     *
-     * The authoritative total and payable values still come from
-     * calculate_pay_amount(); this method only separates the components.
-     */
-    
-
-    /**
-     * Get an Airtime pricing quotation without debiting the wallet
-     * or contacting an Airtime provider.
-     */
-    
-
-    /**
-    * Purchase Airtime through the existing VTU Press transaction engine.
-    *
-    * Accepts:
-    * - pin
-    * - network
-    * - type
-    * - phone_number
-    * - amount
-    * - request_id
-    * - ported_number (optional Boolean, defaults to false)
-    *
-    * VTU Press handles pricing, wallet debit, provider execution,
-    * transaction logging, refunds and commissions.
-    */
-    
-
-    /**
-    * Get available Data service types and networks.
-    *
-    * Reads the current Data configuration from VTU Press.
-    * Only returns enabled service types and networks.
-    */
-    
-
-    /**
-    * Get Data plans for a selected network and service type.
-    *
-    * Plan information is retrieved directly from VTU Press.
-    */
-    
-
-    /**
-    * Get a Data pricing quotation without debiting the wallet
-    * or contacting a Data provider.
-    */
-    
-
-    /**
-    * Purchase a Data plan through the VTU Press transaction engine.
-    *
-    * Accepts:
-    * - pin
-    * - network
-    * - type
-    * - phone_number
-    * - plan_id
-    * - request_id
-    *
-    * VTU Press handles pricing, wallet debit, provider execution,
-    * transaction logging, refunds and commissions.
-    */
-    
-
-    /**
-     * Heartbeat endpoint.
-     *
-     * The permission callback authenticates the token
-     * and updates its last_used_at timestamp.
-     */
-
-    /**
-     * Activate a VTU Press account.
-     *
-     * Accepts a username or email address and validates
-     * the activation code before marking the account as verified.
-     */
 }
 
 /**

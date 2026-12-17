@@ -12,6 +12,9 @@ if (!defined('ABSPATH')) {
 
 trait PsalmoteeData_Mobile_API_User {
 
+     /**
+     * Get countries enabled for account registration.
+     */
     public function get_countries(WP_REST_Request $request)
     {
         // Confirm that the VTU Press country manager is available.
@@ -55,7 +58,6 @@ trait PsalmoteeData_Mobile_API_User {
     /**
      * Get public registration configuration.
      */
-
     public function get_registration_config(WP_REST_Request $request)
     {
         $manual_gateway = class_exists('Vtupress_Gateway_Container')
@@ -91,7 +93,6 @@ trait PsalmoteeData_Mobile_API_User {
     *
     * No authentication is required.
     */
-
     private function registration_rate_key()
     {
         return 'ptd_mobile_register_' . hash(
@@ -103,7 +104,6 @@ trait PsalmoteeData_Mobile_API_User {
     /**
      * Check registration rate limit.
      */
-
     private function registration_rate_limited()
     {
         $key = $this->registration_rate_key();
