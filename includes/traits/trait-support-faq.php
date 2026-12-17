@@ -5,10 +5,7 @@ if (!defined('ABSPATH')) {
 
 trait PsalmoteeData_Mobile_API_Support_FAQ {
 
-    /**
-    * Register FAQ post type and category taxonomy.
-    */
-    public function register_faq_content()
+public function register_faq_content()
     {
         // FAQ post type labels.
         $faq_labels = array(
@@ -70,10 +67,7 @@ trait PsalmoteeData_Mobile_API_Support_FAQ {
         );
     }
 
-    /**
-     * Add the FAQ display order meta box.
-     */
-    public function add_faq_meta_box()
+public function add_faq_meta_box()
     {
         add_meta_box(
             'ptd_faq_display_order',
